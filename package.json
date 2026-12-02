@@ -2,7 +2,7 @@
   "author": "",
   "description": "",
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.9",
     "markdownlint-cli2": "^0.24.2",
     "pyright": "^1.1.414"
   },
