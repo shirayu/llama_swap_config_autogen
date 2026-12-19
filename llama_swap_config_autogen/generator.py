@@ -381,9 +381,15 @@ def ensure_unique_model_name(model_name: str, model_id: str, name_to_id: dict[st
 
 
 def extract_ngl(cmd: str) -> int:
-    """Extract -ngl value from command string. Returns 0 if not found."""
+    """Extract -ngl value from command string.
+
+    Returns -1 (llama.cpp's "auto", the default) if not found. The old fallback of 0 made fit-params estimate
+    a CPU-only run, which is far below what a server started without -ngl actually uses. Note that fit-params
+    prints the all-on-GPU footprint for -ngl -1 too; at runtime `--fit` may move tensors to the CPU, so the
+    estimate is an upper bound for such models.
+    """
     match = NGL_PATTERN.search(cmd)
-    return int(match.group(1)) if match else 0
+    return int(match.group(1)) if match else -1
 
 
 def extract_context_length(cmd: str, fallback: int) -> int:
