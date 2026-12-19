@@ -108,19 +108,33 @@ macros:
   qwen-mtp-params: ${default-params} --spec-type draft-mtp --spec-draft-n-max 2 --parallel 1
 
   # Qwen4-35B-A3B (thinking-mode sampling from the model card; the default is high-effort thinking).
-  # Smoke test (unified-cuda13, 32k ctx, q8 KV, no -ngl, no mmproj): 21.5-22.0 GiB VRAM, ~125-145 tok/s (+~0.6 GiB with
-  # mmproj). The autogen estimate is ~1.3 GiB higher (22.8-23.3 GiB); the 20B n-gram table is read lazily from disk
-  # (--lazy-mode auto). Non-thinking mode wants
-  # temp 0.7 / top_p 0.8 / presence_penalty 1.5 via the request. enable_thinking=false and reasoning_effort conflict.
-  qwen4-params: ${default-params} --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+  # No --n-gpu-layers: with 999 the model cannot be fitted past 64k ctx (cudaMalloc OOM at 128k), while llama.cpp's
+  # automatic --fit keeps the same speed up to 64k and still loads 1M ctx by moving some experts to the CPU.
+  # Measured (unified-cuda13, mmproj attached, q8 KV, load-time VRAM): 64k 23.4 GiB ~120 tok/s; 256k 22.5 GiB ~74 tok/s;
+  # 1M 22.5 GiB ~42 tok/s. fit-params prints the all-on-GPU footprint (25.1 GiB at 256k), so the estimate is an upper bound.
+  # Non-thinking mode wants temp 0.7 / top_p 0.8 / presence_penalty 1.5 via the request.
+  # enable_thinking=false and reasoning_effort conflict (the chat template raises HTTP 500).
+  qwen4-sampling: --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
+  qwen4-params: ${common-base} ${ctx:65536} ${qwen4-sampling}
+  qwen4-256k-params: ${common-base} ${ctx:262144} ${qwen4-sampling}
+  qwen4-1m-params: ${common-base} ${ctx:1048576} ${qwen4-sampling}
 
   # Muse Glimmer 1.5 recommended sampling (Meta): temp 1.0, top_p 0.95, top_k 64; reasoning_effort defaults to xhigh.
-  muse-glimmer-1-5-params: ${default-params} --temp 1.0 --top-p 0.95 --top-k 64
+  # Measured (mmproj attached, q8 KV, all layers on the GPU): 256k 18.7 GiB, 512k 20.9 GiB, both ~53 tok/s.
+  # 1M only loads with --fit (23 GiB, ~14 tok/s), so it is not offered.
+  muse-glimmer-1-5-sampling: --temp 1.0 --top-p 0.95 --top-k 64
+  muse-glimmer-1-5-params: ${common-base} ${ngl:999} ${ctx:262144} ${muse-glimmer-1-5-sampling}
+  muse-glimmer-1-5-512k-params: ${common-base} ${ngl:999} ${ctx:524288} ${muse-glimmer-1-5-sampling}
   # Refusal-direction LoRA applied on top of the standard GGUF (path is as seen inside the container).
   muse-glimmer-1-5-lora-params: ${muse-glimmer-1-5-params} --lora /models/Muse-Glimmer/Muse-Glimmer-1.5-30B/standard/Muse-Glimmer-1.5-30B-Uncensored.lora
   # DFlash-2 drafter (dflash-*.gguf is a draft file). Unverified: requires a llama.cpp build that supports
   # `--spec-type draft-dflash2`; attach it with `draft:` / `draft.overrides:` and `draft.arg`.
   muse-glimmer-1-5-dflash-params: ${muse-glimmer-1-5-params} --spec-type draft-dflash2
+
+  # Inkling 2 Mini (IQ4_NL). All layers on the GPU up to 128k (20.7 GiB, ~114 tok/s); 256k needs --fit (22.4 GiB, ~91 tok/s);
+  # 512k ~40 tok/s and 1M ~10 tok/s are too slow to offer.
+  inkling-params: ${common-base} ${ngl:999} ${ctx:131072}
+  inkling-256k-params: ${common-base} ${ctx:262144}
 
   # llama.cpp decision models (served on /v1/systemone). The whole prompt is evaluated in one batch,
   # so it must fit in --ubatch-size. `capabilities.out: [decisions]` is derived from the GGUF.
@@ -230,7 +244,13 @@ model_patterns:
     variants: [context-64k]
 
   # Qwen4-35B-A3B (standard and the ja-clean Heretic build). Not matched by the broad qwen3 patterns.
-  qwen4-35b-a3b: qwen4-params
+  qwen4-35b-a3b:
+    macro: qwen4-params
+    variants: [qwen4-variants]
+
+  inkling-2-mini:
+    macro: inkling-params
+    variants: [inkling-variants]
 
   # Muse Glimmer 1.5 (2026-12): dense 30B, official QAD INT4 GGUF. The `lora-uncensored` variant applies
   # AtomicChat's refusal-direction LoRA (stored as *.lora so it is not scanned as a standalone model).
@@ -312,9 +332,21 @@ variant_presets:
     - suffix: " (256k q8)"
       macro: gemma-4-256k-q8-params
 
+  qwen4-variants:
+    - suffix: " (256k ctx)"
+      macro: qwen4-256k-params
+    - suffix: " (1M ctx)"
+      macro: qwen4-1m-params
+
   muse-glimmer-1.5-variants:
+    - suffix: " (512k ctx)"
+      macro: muse-glimmer-1-5-512k-params
     - suffix: " (lora-uncensored)"
       macro: muse-glimmer-1-5-lora-params
+
+  inkling-variants:
+    - suffix: " (256k ctx)"
+      macro: inkling-256k-params
 
   lfm3-256k:
     - suffix: " (256k)"
