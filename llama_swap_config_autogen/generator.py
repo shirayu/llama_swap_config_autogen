@@ -23,7 +23,7 @@ from .models import (
 logger = logging.getLogger(__name__)
 
 MMPROJ_PATTERN = re.compile(r"mmproj", re.IGNORECASE)
-DRAFT_PATTERN = re.compile(r"\bmtp\b|draft", re.IGNORECASE)
+DRAFT_PATTERN = re.compile(r"\bmtp\b|draft|dflash", re.IGNORECASE)
 BF16_PATTERN = re.compile(r"bf16", re.IGNORECASE)
 F16_PATTERN = re.compile(r"(?<!b)f16", re.IGNORECASE)
 F32_PATTERN = re.compile(r"f32", re.IGNORECASE)

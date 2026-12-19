@@ -1,4 +1,4 @@
-"""Tests for split GGUF (`name-00001-of-0000N.gguf`) handling."""
+"""Tests for split GGUF (`name-00001-of-0000N.gguf`) handling and DFlash drafter detection."""
 
 from pathlib import Path
 
@@ -8,6 +8,7 @@ from llama_swap_config_autogen.config import create_settings_from_config, load_c
 from llama_swap_config_autogen.generator import (
     extract_quantization_suffix,
     generate_full_config,
+    is_draft_file,
     is_split_continuation,
     total_model_file_size,
 )
@@ -59,3 +60,16 @@ def test_split_gguf_is_emitted_once_from_first_shard(tmp_path: Path):
     cmd = output["models"]["qwen4-35b-a3b/standard:Q4_K_M"]["cmd"]
     assert "00001-of-00002.gguf" in cmd
     assert "00002-of-00002.gguf" not in cmd
+
+
+def test_dflash_drafter_is_not_emitted_as_standalone_model(tmp_path: Path):
+    assert is_draft_file(Path("dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf"))
+    models_dir = tmp_path / "models"
+    target = models_dir / "Muse-Glimmer" / "Muse-Glimmer-1.5-30B" / "standard"
+    target.mkdir(parents=True)
+    (target / "Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf").write_bytes(b"")
+    (target / "dflash-Muse-Glimmer-1.5-30B-INT4-Q4_K.gguf").write_bytes(b"")
+
+    output = _generate(tmp_path, models_dir)
+
+    assert list(output["models"]) == ["muse-glimmer-1.5-30b/standard:Q4_K"]
