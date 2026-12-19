@@ -45,7 +45,7 @@ class TestExtractNgl:
         assert extract_ngl("llama-server -m model.gguf --n-gpu-layers 25 --port 8080") == 25
 
     def test_not_found(self):
-        assert extract_ngl("llama-server -m model.gguf --port 8080") == 0
+        assert extract_ngl("llama-server -m model.gguf --port 8080") == -1  # llama.cpp default is auto (-1)
 
     def test_zero(self):
         assert extract_ngl("-ngl 0") == 0

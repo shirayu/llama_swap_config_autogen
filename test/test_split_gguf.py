@@ -74,10 +74,3 @@ def test_dflash_drafter_is_not_emitted_as_standalone_model(tmp_path: Path):
 
     assert list(output["models"]) == ["muse-glimmer-1.5-30b/standard:Q4_K"]
 
-
-def test_extract_ngl_defaults_to_auto_when_not_specified():
-    from llama_swap_config_autogen.generator import extract_ngl
-
-    assert extract_ngl("llama-server -m x.gguf --n-gpu-layers 999 --ctx-size 4096") == 999
-    assert extract_ngl("llama-server -m x.gguf -ngl 20") == 20
-    assert extract_ngl("llama-server -m x.gguf --ctx-size 4096") == -1
