@@ -454,3 +454,13 @@ def test_mmproj_via_model_pattern(tmp_path: Path):
     assert variant_q3_id in output["models"]
     assert "--mmproj" in output["models"][variant_q3_id]["cmd"]
     assert "fake_model_mmproj-BF16.gguf" in output["models"][variant_q3_id]["cmd"]
+
+
+def test_iq_and_nvfp4_quantization_suffixes_are_recognised():
+    from llama_swap_config_autogen.generator import extract_quantization_suffix
+
+    assert extract_quantization_suffix("Inkling-2-Mini-IQ4_NL.gguf") == "IQ4_NL"
+    assert extract_quantization_suffix("Inkling-2-Mini-IQ4_XS.gguf") == "IQ4_XS"
+    assert extract_quantization_suffix("Inkling-2-Mini-NVFP4.gguf") == "NVFP4"
+    assert extract_quantization_suffix("Qwen-UD-Q4_K_M.gguf") == "Q4_K_M"
+    assert extract_quantization_suffix("model-BF16.gguf") == "BF16"
