@@ -108,8 +108,9 @@ macros:
   qwen-mtp-params: ${default-params} --spec-type draft-mtp --spec-draft-n-max 2 --parallel 1
 
   # Qwen4-35B-A3B (thinking-mode sampling from the model card; the default is high-effort thinking).
-  # Smoke test (unified-cuda13, 32k ctx, q8 KV, no -ngl): 22.0-22.5 GiB VRAM, ~125-145 tok/s. fit-params overestimates
-  # (24.5-25.0 GiB) because the 20B n-gram table is read lazily from disk (--lazy-mode auto). Non-thinking mode wants
+  # Smoke test (unified-cuda13, 32k ctx, q8 KV, no -ngl, no mmproj): 21.5-22.0 GiB VRAM, ~125-145 tok/s (+~0.6 GiB with
+  # mmproj). The autogen estimate is ~1.3 GiB higher (22.8-23.3 GiB); the 20B n-gram table is read lazily from disk
+  # (--lazy-mode auto). Non-thinking mode wants
   # temp 0.7 / top_p 0.8 / presence_penalty 1.5 via the request. enable_thinking=false and reasoning_effort conflict.
   qwen4-params: ${default-params} --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 
