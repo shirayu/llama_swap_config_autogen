@@ -73,4 +73,3 @@ def test_dflash_drafter_is_not_emitted_as_standalone_model(tmp_path: Path):
     output = _generate(tmp_path, models_dir)
 
     assert list(output["models"]) == ["muse-glimmer-1.5-30b/standard:Q4_K"]
-
