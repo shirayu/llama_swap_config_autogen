@@ -27,6 +27,7 @@ DRAFT_PATTERN = re.compile(r"\bmtp\b|draft", re.IGNORECASE)
 BF16_PATTERN = re.compile(r"bf16", re.IGNORECASE)
 F16_PATTERN = re.compile(r"(?<!b)f16", re.IGNORECASE)
 F32_PATTERN = re.compile(r"f32", re.IGNORECASE)
+SPLIT_SHARD_PATTERN = re.compile(r"-(\d{5})-of-(\d{5})(?=\.gguf$)", re.IGNORECASE)
 QUANTIZATION_PATTERN = re.compile(r"-(I?Q\d(?:_[A-Z0-9]+)+|NVFP4|BF16|F16)(?=\.gguf$)", re.IGNORECASE)
 NGL_PATTERN = re.compile(r"(?:-ngl|--n-gpu-layers)\s+(\d+)")
 CONTEXT_PATTERN = re.compile(r"(?:-c|--ctx-size)\s+(\d+)")
@@ -37,10 +38,33 @@ CPU_OFFLOAD_PATTERN = re.compile(r"(?:--cpu-moe|--n-cpu-moe\b|-ot\b[^\n]*=CPU)",
 
 def extract_quantization_suffix(filename: str) -> str:
     """Extract quantization suffix such as Q4_K_M, BF16, or F16 from the filename."""
-    match = QUANTIZATION_PATTERN.search(filename)
+    match = QUANTIZATION_PATTERN.search(SPLIT_SHARD_PATTERN.sub("", filename))
     if not match:
         raise ValueError(f"Could not determine quantization suffix from filename: {filename}")
     return match.group(1).upper()
+
+
+def is_split_continuation(path_model: Path) -> bool:
+    """True for shard 2..N of a split GGUF (`name-00002-of-00003.gguf`).
+
+    llama.cpp loads a split model from its first shard (`-00001-of-N`) and finds the others itself,
+    so only the first shard is emitted as a model; later shards are ignored.
+    """
+    match = SPLIT_SHARD_PATTERN.search(path_model.name)
+    return bool(match) and int(match.group(1)) != 1
+
+
+def total_model_file_size(path_model: Path) -> int:
+    """File size in bytes; for a split GGUF (first shard given), the sum over all shards."""
+    match = SPLIT_SHARD_PATTERN.search(path_model.name)
+    if not match:
+        return path_model.stat().st_size
+    total = 0
+    for index in range(1, int(match.group(2)) + 1):
+        shard_name = SPLIT_SHARD_PATTERN.sub(f"-{index:05d}-of-{match.group(2)}", path_model.name)
+        shard = path_model.with_name(shard_name)
+        total += shard.stat().st_size if shard.exists() else 0
+    return total
 
 
 def format_model_layout_details(models_dir: Path, model_files: list[Path]) -> str:
@@ -518,7 +542,7 @@ def build_model_metadata(
             model_metadata["reasoning_supported"] = reasoning_supported
         try:
             metadata = get_gguf_metadata(path_model, metadata_cache)
-            model_metadata["file_size_bytes"] = path_model.stat().st_size
+            model_metadata["file_size_bytes"] = total_model_file_size(path_model)
             if metadata.content_fingerprint:
                 model_metadata["content_fingerprint"] = metadata.content_fingerprint
             if metadata.expert_count > 0:
@@ -745,7 +769,11 @@ def generate_model_configs(settings: Settings, config: Config) -> dict[str, Yaml
         if not models_dir.exists():
             continue
 
-        discovered = sorted(set(models_dir.rglob("*.gguf")) | set(models_dir.rglob("*.GGUF")))
+        discovered = sorted(
+            path
+            for path in set(models_dir.rglob("*.gguf")) | set(models_dir.rglob("*.GGUF"))
+            if not is_split_continuation(path)
+        )
         if mmproj_config.enabled:
             model_files = [path for path in discovered if not is_mmproj_file(path)]
             mmproj_files = [path for path in discovered if is_mmproj_file(path)]
